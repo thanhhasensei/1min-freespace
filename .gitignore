@@ -1,0 +1,10 @@
+# Kết quả build
+build/
+dist/
+.build/
+
+# Chứng chỉ ký riêng của từng máy: KHÔNG đăng lên
+Signing/*
+!Signing/setup.sh
+
+.DS_Store
