@@ -10,29 +10,39 @@ struct FreeSpaceApp: App {
             ContentView()
                 .environmentObject(store)
                 .frame(minWidth: 820, minHeight: 560)
+                .background(WindowSizer())
         }
+        // Đủ rộng và cao để thấy trọn tab Tổng quan ngay khi mở (vừa màn hình MacBook Air 13").
+        .defaultSize(width: 1120, height: 780)
         .windowResizability(.contentMinSize)
     }
 }
 
-enum Tab: Hashable { case clean, uninstall, leftovers, bigFiles, duplicates, explore }
+enum Tab: Hashable { case overview, clean, uninstall, leftovers, bigFiles, duplicates, explore }
 
 struct ContentView: View {
     @EnvironmentObject var store: Store
-    @State private var tab: Tab = .clean
+    @State private var tab: Tab = .overview
     @AppStorage("lang") private var lang = AppLang.vi.rawValue
 
     var body: some View {
         NavigationSplitView {
             List(selection: $tab) {
+                Label(tr("Tổng quan", "Overview"), systemImage: "square.grid.2x2").tag(Tab.overview)
+                    .badge(store.diskLow ? Text("⚠︎").foregroundColor(.orange) : nil)
                 Label(tr("Dọn dẹp", "Clean up"), systemImage: "sparkles").tag(Tab.clean)
+                    .badge(sizeBadge(store.totalFound, ready: store.totalFound > 0))
                 Label(tr("Gỡ app", "Uninstall apps"), systemImage: "xmark.app").tag(Tab.uninstall)
+                    .badge(store.appsLoaded ? Text("\(store.apps.count)") : nil)
                 Label(tr("App đã gỡ", "Uninstalled apps"), systemImage: "shippingbox").tag(Tab.leftovers)
+                    .badge(sizeBadge(store.leftoverTotal, ready: store.leftoversScanned))
                 Label(tr("File lớn", "Large files"), systemImage: "doc.text.magnifyingglass").tag(Tab.bigFiles)
+                    .badge(sizeBadge(store.bigTotal, ready: store.bigScanned))
                 Label(tr("File trùng lặp", "Duplicates"), systemImage: "doc.on.doc").tag(Tab.duplicates)
+                    .badge(sizeBadge(store.dupWasted, ready: store.dupScanned))
                 Label(tr("Khám phá dung lượng", "Explore storage"), systemImage: "chart.pie").tag(Tab.explore)
             }
-            .navigationSplitViewColumnWidth(200)
+            .navigationSplitViewColumnWidth(min: 230, ideal: 250)
             .safeAreaInset(edge: .bottom) { DiskSummary().padding(12) }
             .safeAreaInset(edge: .top) {
                 Picker("", selection: $lang) {
@@ -48,6 +58,7 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 if !store.fullDiskAccess { FDABanner() }
                 switch tab {
+                case .overview: OverviewView(tab: $tab)
                 case .clean: CleanerView()
                 case .leftovers: LeftoversView()
                 case .bigFiles: BigFilesView()
@@ -58,7 +69,7 @@ struct ContentView: View {
             }
         }
         .id(lang)   // vẽ lại toàn bộ giao diện khi đổi ngôn ngữ
-        .onAppear { store.scanAll() }
+        .onAppear { store.startup() }
         .alert(tr("Hoàn tất", "Done"), isPresented: Binding(get: { store.lastResult != nil },
                                                  set: { if !$0 { store.lastResult = nil } })) {
             Button(tr("Mở Thùng rác", "Open Trash")) { store.openTrash() }
@@ -76,6 +87,14 @@ struct ContentView: View {
     }
 }
 
+extension ContentView {
+    /// Dung lượng trên thanh bên; chưa quét xong thì không hiện.
+    func sizeBadge(_ bytes: Int64, ready: Bool) -> Text? {
+        guard ready, bytes > 0 else { return nil }
+        return Text(bytes.human)
+    }
+}
+
 // MARK: - Thanh dung lượng ổ đĩa
 
 struct DiskSummary: View {
@@ -87,15 +106,16 @@ struct DiskSummary: View {
         let free = store.volume.free
         let used = max(total - free, 0)
         VStack(alignment: .leading, spacing: 6) {
-            Text("Macintosh HD").font(.caption).foregroundStyle(.secondary)
+            Text("Macintosh HD").font(.subheadline).foregroundStyle(.secondary)
             ProgressView(value: Double(used), total: Double(max(total, 1)))
+                .tint(store.diskLow ? .orange : .accentColor)
             Text(tr("Còn trống \(free.human) / \(total.human)", "\(free.human) free of \(total.human)"))
-                .font(.caption).monospacedDigit()
+                .font(.subheadline).monospacedDigit()
             if let t = store.trashBytes, t > 0 {
                 Button { store.openTrash() } label: {
                     Label(tr("Thùng rác: \(t.human)", "Trash: \(t.human)"), systemImage: "trash")
                 }
-                .buttonStyle(.link).font(.caption)
+                .buttonStyle(.link).font(.subheadline)
                 Button(role: .destructive) { confirmEmpty = true } label: {
                     if store.emptyingTrash {
                         ProgressView().controlSize(.small)
@@ -103,7 +123,7 @@ struct DiskSummary: View {
                         Text(tr("Dọn sạch Thùng rác", "Empty Trash"))
                     }
                 }
-                .controlSize(.small)
+                .controlSize(.regular)
                 .disabled(store.emptyingTrash)
             }
         }
@@ -342,6 +362,7 @@ struct ItemList: View {
 // MARK: - Khám phá
 
 struct ExplorerView: View {
+    @EnvironmentObject var store: Store
     @State private var path: [URL] = [FileManager.default.homeDirectoryForCurrentUser]
     @State private var entries: [Entry] = []
     @State private var loading = false
@@ -449,7 +470,13 @@ struct ExplorerView: View {
         }
         .navigationTitle(tr("Khám phá dung lượng", "Explore storage"))
         .onAppear {
-            if entries.isEmpty { load() }
+            if let u = store.exploreRequest {
+                store.exploreRequest = nil
+                let home = FileManager.default.homeDirectoryForCurrentUser
+                path = u == home ? [home] : [home, u]
+                forward = []
+                load()
+            } else if entries.isEmpty { load() }
             // Vuốt trên touchpad (cử chỉ "vuốt giữa các trang"): giống Safari, vuốt để lùi / tiến.
             swipeMonitor = NSEvent.addLocalMonitorForEvents(matching: .swipe) { event in
                 if event.deltaX > 0 { goBack(); return nil }
@@ -1125,4 +1152,30 @@ struct DuplicatesView: View {
                 .help(tr("Hiện trong Finder", "Show in Finder"))
         }
     }
+}
+
+/// Phóng to cửa sổ một lần nếu nó còn nhỏ hơn kích thước mặc định mới
+/// (macOS nhớ kích thước cũ, nên `defaultSize` không áp dụng cho người đã dùng bản trước).
+struct WindowSizer: NSViewRepresentable {
+    static let key = "didApplyLargeWindow.v2"
+
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        DispatchQueue.main.async {
+            guard !UserDefaults.standard.bool(forKey: Self.key),
+                  let w = v.window, let screen = w.screen ?? NSScreen.main else { return }
+            UserDefaults.standard.set(true, forKey: Self.key)
+            let vis = screen.visibleFrame
+            let target = NSSize(width: min(1120, vis.width), height: min(780, vis.height))
+            guard w.frame.width < target.width || w.frame.height < target.height else { return }
+            var f = w.frame
+            f.size = NSSize(width: max(f.width, target.width), height: max(f.height, target.height))
+            f.origin.x = vis.midX - f.width / 2
+            f.origin.y = vis.midY - f.height / 2
+            w.setFrame(f, display: true, animate: true)
+        }
+        return v
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }

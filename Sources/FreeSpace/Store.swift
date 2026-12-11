@@ -305,6 +305,46 @@ final class Store: ObservableObject {
         }
     }
 
+    // MARK: Tổng quan
+
+    @Published var homeEntries: [Entry] = []
+    @Published var homeLoading = false
+    /// Thư mục mà tab Khám phá cần mở (khi bấm một ô trong bản đồ dung lượng).
+    @Published var exploreRequest: URL? = nil
+
+    /// Ổ khởi động còn dưới 15% dung lượng.
+    var diskLow: Bool { volume.total > 0 && Double(volume.free) < Double(volume.total) * 0.15 }
+
+    var safeFound: Int64 {
+        rules.filter { $0.safety == .safe }.reduce(0) { $0 + (states[$1.id]?.scan?.bytes ?? 0) }
+    }
+    var reviewFound: Int64 { totalFound - safeFound }
+    var isScanningAnything: Bool { isScanning || leftoversScanning || bigScanning || homeLoading }
+
+    var leftoverTotal: Int64 { visibleLeftovers.reduce(0) { $0 + $1.bytes } }
+    var bigTotal: Int64 { visibleBigFiles.reduce(0) { $0 + $1.bytes } }
+
+    /// Quét mọi thứ nhẹ khi mở app, để Tổng quan và thanh bên có số ngay.
+    /// (File trùng lặp nặng hơn nên chỉ quét khi người dùng bấm.)
+    func startup() {
+        scanAll()
+        scanLeftovers()
+        scanBigFiles()
+        loadApps()
+        loadHome()
+    }
+
+    func loadHome() {
+        homeLoading = true
+        Task.detached(priority: .utility) {
+            let entries = Engine.children(of: FileManager.default.homeDirectoryForCurrentUser)
+            await MainActor.run {
+                self.homeEntries = entries
+                self.homeLoading = false
+            }
+        }
+    }
+
     // MARK: Gỡ app
 
     @Published var apps: [InstalledApp] = []

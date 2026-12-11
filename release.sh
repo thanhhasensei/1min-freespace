@@ -10,6 +10,6 @@ mkdir -p dist
 ZIP="dist/1-Min-FreeSpace-$VERSION.zip"
 rm -f "$ZIP"
 # ditto giữ nguyên chữ ký và thuộc tính của app (zip thường có thể làm hỏng chữ ký)
-ditto -c -k --sequesterRsrc --keepParent "build/$NAME.app" "$ZIP"
+ditto -c -k --keepParent "build/$NAME.app" "$ZIP"
 echo "✓ $ZIP"
 shasum -a 256 "$ZIP"

@@ -19,6 +19,7 @@ App macOS nhỏ, mã nguồn mở, giúp bạn biết dung lượng đang nằm 
 
 | Tab | Làm gì |
 |---|---|
+| **Tổng quan** | Mở app là thấy ngay: số GB có thể dọn, dung lượng ổ, bản đồ dung lượng dạng ô vuông, rác cần dọn và mục cần xem lại. Cảnh báo khi ổ còn dưới 15% |
 | **Dọn dẹp** | Cache và rác của CapCut, Zalo, Cốc Cốc, Safari, Chrome, Telegram, Messenger, Zoom, Mail, Xcode, pip, Homebrew, file cài đặt `.dmg`/`.pkg`, Downloads cũ… Mỗi mục có nhãn 🟢 An toàn / 🟡 Cân nhắc và xem được từng file |
 | **Gỡ app** | Gỡ app cùng toàn bộ dữ liệu nó tạo ra trong `~/Library` |
 | **App đã gỡ** | Tìm dữ liệu còn sót của các app đã xóa từ lâu |
@@ -75,6 +76,7 @@ A small, open-source macOS app that shows where your disk space went and cleans 
 
 | Tab | What it does |
 |---|---|
+| **Overview** | Everything at a glance on launch: how much you can clean, disk space, a treemap of your storage, junk to remove and items to review. Warns when less than 15% is free |
 | **Clean up** | Caches and junk from CapCut, Zalo, Cốc Cốc, Safari, Chrome, Telegram, Messenger, Zoom, Mail, Xcode, pip, Homebrew, `.dmg`/`.pkg` installers, old Downloads… Each item is labeled 🟢 Safe / 🟡 Review, with a per-file view |
 | **Uninstall apps** | Removes an app together with all the data it created in `~/Library` |
 | **Uninstalled apps** | Finds leftovers of apps you deleted long ago |
